@@ -1,0 +1,6 @@
+# Shell scripts and the test files must keep their exact bytes on Windows
+*.sh text eol=lf
+tests/data/* -text
+*.ubx binary
+*.rtcm3 binary
+*.png binary

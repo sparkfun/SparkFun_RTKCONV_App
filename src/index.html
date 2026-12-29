@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--CSP-->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Convert raw GNSS data and RTCM logs to RINEX in your browser. Your data never leaves your computer.">
+<title>SparkFun RTKCONV App</title>
+<link rel="icon" href="<!--ICON-->">
+<!--STYLE-->
+</head>
+<body>
+<header>
+  <a class="logo" href="https://www.sparkfun.com/gnss.html" target="_blank" rel="noopener noreferrer"><img src="<!--LOGO-->" alt="SparkFun GNSS products"></a>
+  <div>
+    <h1>SparkFun RTKCONV <span>App</span></h1>
+    <p>Convert raw GNSS receiver data and RTCM logs to RINEX.</p>
+  </div>
+</header>
+
+<main>
+<noscript><p class="notice bad">This App needs JavaScript. The conversion runs in your browser, not on a server.</p></noscript>
+
+<section class="privacy" aria-label="Privacy">
+  <p>This App does not retain a copy of your original GNSS data. Your data is not passed to or shared with SparkFun. It is not possible to access the data you provide using any publicly-accessible method. The Zip file output is passed to you alone as a download.</p>
+  <p class="how">The conversion runs inside this web page, on your own computer. Nothing is uploaded.</p>
+</section>
+
+<form id="form" autocomplete="off" novalidate>
+
+<fieldset>
+  <legend>Time window (GPST)</legend>
+  <div class="row">
+    <div class="field"><label class="check"><input type="checkbox" id="ts_ena"> Start</label>
+      <input type="text" id="ts" class="time" aria-label="Start time" spellcheck="false"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="te_ena"> End</label>
+      <input type="text" id="te" class="time" aria-label="End time" spellcheck="false"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="tint_ena"> Interval (s)</label>
+      <input type="text" id="tint" class="short" value="1" inputmode="decimal" aria-label="Interval in seconds"></div>
+    <div class="field"><label class="check"><input type="checkbox" id="tunit_ena"> Unit (H)</label>
+      <input type="text" id="tunit" class="short" value="24" inputmode="decimal" aria-label="Unit in hours"></div>
+  </div>
+  <p class="hint" id="unit-hint" hidden>Unit splits the output into one set of files per period. It needs Start and End, and a time keyword such as <code>%Y%m%d%h</code> in each output name, or each period replaces the one before it.</p>
+</fieldset>
+
+<fieldset>
+  <legend>RTCM, Receiver Raw Data or RINEX OBS</legend>
+  <div id="drop" class="drop">
+    <input type="file" id="files" multiple>
+    <label for="files"><strong>Drop your file here</strong> or <span class="link">choose a file</span></label>
+  </div>
+  <ul id="file-list" class="files" hidden></ul>
+  <div class="row" id="multi" hidden>
+    <span>These files are</span>
+    <label class="check"><input type="radio" name="multi" value="separate" checked> separate logs</label>
+    <label class="check"><input type="radio" name="multi" value="combine"> parts of one log, in file name order</label>
+  </div>
+  <div class="row">
+    <div class="field"><label for="format">Format</label>
+      <select id="format"></select></div>
+    <div class="field"><label for="trtcm">Approx. log start (GPST)</label>
+      <input type="text" id="trtcm" class="time" spellcheck="false">
+      <button type="button" id="now" class="small">Now</button>
+      <button type="button" id="filedate" class="small" disabled title="Use the date on the file">File date</button></div>
+  </div>
+  <p class="hint">RTCM and RT17 logs don't hold the full date, so set the log start to within a few days for those. Other formats don't use it.</p>
+</fieldset>
+
+<fieldset>
+  <legend>RINEX output</legend>
+  <div class="outputs" id="outputs">
+    <label class="check"><input type="checkbox" id="outdir_ena"> Output Directory</label>
+    <input type="text" id="outdir" placeholder="Folder inside the Zip file" aria-label="Output directory" spellcheck="false">
+  </div>
+  <p class="hint" id="out-hint"></p>
+</fieldset>
+
+<div class="actions">
+  <button type="button" id="options">Options…</button>
+  <span class="spacer"></span>
+  <button type="button" id="abort" disabled>Abort</button>
+  <button type="submit" id="convert" class="primary">Convert</button>
+</div>
+</form>
+
+<section class="status" aria-live="polite">
+  <progress id="progress" max="1" value="0" hidden></progress>
+  <p id="status">Choose a file and press Convert.</p>
+  <ul id="results"></ul>
+</section>
+</main>
+
+<dialog id="dialog" aria-labelledby="dialog-title">
+<form id="optform" method="dialog" autocomplete="off" novalidate>
+  <h2 id="dialog-title">Options</h2>
+  <div class="scroll">
+  <fieldset>
+    <legend>RINEX</legend>
+    <div class="grid">
+      <label>RINEX Version <select id="o_rnxver"></select></label>
+      <label>Station ID <input type="text" id="o_rnxcode" maxlength="31"></label>
+      <label>Run By <input type="text" id="o_runby" maxlength="31"></label>
+      <label>Time Tol (s) <input type="text" id="o_timetol" inputmode="decimal"></label>
+    </div>
+    <div class="row checks">
+      <label class="check"><input type="checkbox" id="o_sepnav"> Separated Nav</label>
+      <label class="check"><input type="checkbox" id="o_phshift"> Phase Shift</label>
+      <label class="check"><input type="checkbox" id="o_halfcyc"> Half Cyc Corr</label>
+      <label class="check"><input type="checkbox" id="o_sortsats"> Sort Sats</label>
+      <label class="check"><input type="checkbox" id="o_outiono"> Iono Corr</label>
+      <label class="check"><input type="checkbox" id="o_outtime"> Time Corr</label>
+      <label class="check"><input type="checkbox" id="o_outleaps"> Leap Sec</label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Header</legend>
+    <div class="grid three">
+      <label>Marker Name <input type="text" id="o_marker" maxlength="60"></label>
+      <label>Marker No <input type="text" id="o_markerno" maxlength="20"></label>
+      <label>Marker Type <input type="text" id="o_markertype" maxlength="20"></label>
+      <label>Observer <input type="text" id="o_observer" maxlength="20"></label>
+      <label>Agency <input type="text" id="o_agency" maxlength="40"></label><span></span>
+      <label>Receiver # <input type="text" id="o_rec0" maxlength="20"></label>
+      <label>Receiver Type <input type="text" id="o_rec1" maxlength="20"></label>
+      <label>Receiver Version <input type="text" id="o_rec2" maxlength="20"></label>
+      <label>Antenna # <input type="text" id="o_ant0" maxlength="20"></label>
+      <label>Antenna Type <input type="text" id="o_ant1" maxlength="20"></label>
+      <label>Antenna Setup <input type="text" id="o_ant2" maxlength="20"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="o_autopos"> Approx Pos XYZ (m)</label>
+    <div class="grid three">
+      <input type="text" id="o_apppos0" inputmode="decimal" aria-label="Approximate position X">
+      <input type="text" id="o_apppos1" inputmode="decimal" aria-label="Approximate position Y">
+      <input type="text" id="o_apppos2" inputmode="decimal" aria-label="Approximate position Z">
+      <label>Ant Delta H (m) <input type="text" id="o_antdel0" inputmode="decimal"></label>
+      <label>Ant Delta E (m) <input type="text" id="o_antdel1" inputmode="decimal"></label>
+      <label>Ant Delta N (m) <input type="text" id="o_antdel2" inputmode="decimal"></label>
+    </div>
+    <label class="wide">Comment <input type="text" id="o_comment0" maxlength="240"></label>
+    <input type="text" id="o_comment1" maxlength="240" aria-label="Comment, second line" class="full">
+    <label class="wide">Receiver Options <input type="text" id="o_rcvopt" maxlength="255" placeholder="for example -EPHALL" spellcheck="false"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Satellite Systems / Observation Types / Frequencies</legend>
+    <div class="row checks" id="systems"></div>
+    <div class="row checks" id="obstypes"></div>
+    <div class="row checks" id="freqs"></div>
+    <label class="wide">Excluded Sats <input type="text" id="o_exsats" placeholder="for example G05 R12" spellcheck="false"></label>
+    <details><summary>Signal mask</summary><div id="mask"></div></details>
+  </fieldset>
+  <p id="opterror" class="bad" role="alert"></p>
+  </div>
+  <div class="actions">
+    <button type="button" id="load">Load settings…</button>
+    <button type="button" id="save">Save settings</button>
+    <button type="button" id="defaults">Defaults</button>
+    <input type="file" id="settingsfile" accept=".json,application/json" hidden>
+    <span class="spacer"></span>
+    <button type="button" id="cancel">Cancel</button>
+    <button type="submit" id="ok" class="primary">OK</button>
+  </div>
+</form>
+</dialog>
+
+<footer>
+  <p>Conversion by <a href="https://github.com/rtklibexplorer/RTKLIB" target="_blank" rel="noopener noreferrer">RTKLIB</a> 2.5.1 (rtklibexplorer), with minor changes by SparkFun. Copyright © 2007-2020 T. Takasu and contributors, BSD 2-Clause.
+  <a href="https://github.com/sparkfun/SparkFun_RTKCONV_App" target="_blank" rel="noopener noreferrer">Source code</a> · Version <!--VERSION--></p>
+  <details><summary>License</summary><pre tabindex="0"><!--LICENSE--></pre></details>
+</footer>
+<!--SCRIPT-->
+</body>
+</html>
