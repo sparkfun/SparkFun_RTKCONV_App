@@ -49,6 +49,10 @@ GitHub Pages hosts the page. Like any web host, GitHub sees that a browser loade
 
 The App needs a current version of Chrome, Edge, Firefox or Safari. To use it offline, [download `SparkFun_RTKCONV_App.zip`](https://github.com/sparkfun/SparkFun_RTKCONV_App/releases/latest/download/SparkFun_RTKCONV_App.zip) from the latest release, unzip it and open `index.html`.
 
+## Not working?
+
+If a log doesn't convert as you expect, please [open an issue](https://github.com/sparkfun/SparkFun_RTKCONV_App/issues). Issues are public, so don't attach a log that you want to keep private.
+
 ## How it works
 
 RTKLIB's own C code, the code that PyRTKLIB was ported from, is compiled to WebAssembly. A day of 30 second RTCM 3 data converts in a few seconds.
