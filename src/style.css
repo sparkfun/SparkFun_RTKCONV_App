@@ -21,7 +21,7 @@ body {
 }
 header, main, footer { max-width: 860px; margin: 0 auto; padding: 0 16px; }
 header { display: flex; align-items: center; gap: 14px; padding-top: 20px; padding-bottom: 16px; }
-.logo { flex: none; }
+.logo { flex: none; margin: 0 -10px; } /* the logo is square for the favicon, with clear space at its sides */
 .logo img { display: block; height: 64px; width: auto; }
 h1 { margin: 0; font-size: 28px; line-height: 1.2; }
 h1 span { color: var(--accent); }
@@ -49,6 +49,8 @@ input[type=text].invalid { border-color: var(--bad); outline: 1px solid var(--ba
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 .time { width: 180px; font-variant-numeric: tabular-nums; }
 .short { width: 72px; }
+.attention { font-weight: 600; color: var(--bad); }
+label.attention::before { content: "\26A0\FE0E  "; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
 button {

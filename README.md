@@ -21,8 +21,8 @@ GitHub Pages hosts the page. Like any web host, GitHub sees that a browser loade
 ## Use
 
 1. Drop your log on the page, or choose it.
-2. Check the **Format**. *Auto* selects it from the file extension.
-3. For an RTCM or RT17 log, set **Approx. log start**. These logs don't hold the full date, so a wrong start gives RINEX files with the wrong date. **File date** fills in the date of the file.
+2. Check the **Format**. *Auto* reads the start of the file and finds the format from the contents. If it doesn't recognize the contents, it uses the file extension.
+3. For an RTCM or RT17 log, set **Approx. log start**. These logs don't hold the full date, so a wrong start gives RINEX files with the wrong date. **File date** fills in the date of the file. The App highlights this setting until you change it.
 4. Press **Convert**. The Zip file goes to your downloads.
 
 | Format | Extensions that *Auto* recognizes |
@@ -45,13 +45,17 @@ GitHub Pages hosts the page. Like any web host, GitHub sees that a browser loade
 - **Several files** can be converted separately, or as parts of one log. The parts are joined in file name order.
 - **Output Directory** is a folder inside the Zip file.
 - **Unit** splits the output into periods. Put time keywords in the output names, such as `log_%Y%m%d%h.obs`, or each period replaces the one before it.
+- **Time Adjust** in Options moves each epoch to the nearest multiple of 1.0s or 0.1s, and corrects the observations to match. It is RTKLIB's `-TADJ` receiver option, and works for u-blox and NVS logs only. Use 0.1s for logs faster than 1 Hz.
+- **Diagnostics** in Options sets what goes in the log file. See [Not working?](#not-working)
 - **Save settings** in Options downloads your settings, because the App stores nothing. **Load settings** reads them back. It also reads the `rtkconv.json` file from PyRTKLIB.
 
 The App needs a current version of Chrome, Edge, Firefox or Safari. To use it offline, [download `SparkFun_RTKCONV_App.zip`](https://github.com/sparkfun/SparkFun_RTKCONV_App/releases/latest/download/SparkFun_RTKCONV_App.zip) from the latest release, unzip it and open `index.html`.
 
 ## Not working?
 
-If a log doesn't convert as you expect, please [open an issue](https://github.com/sparkfun/SparkFun_RTKCONV_App/issues). Issues are public, so don't attach a log that you want to keep private.
+The Zip file holds a log file, such as `rover.log`. It lists the format, the settings, the result, and the errors and warnings from RTKLIB. For more detail, set **Diagnostics** in Options to *All messages* and convert again. If a conversion gives no RINEX files, you still get a Zip file with the log file in it.
+
+If a log doesn't convert as you expect, please [open an issue](https://github.com/sparkfun/SparkFun_RTKCONV_App/issues). Issues are public, so don't attach a log that you want to keep private. That includes the App's log file, which can hold file names, station details and the receiver's position.
 
 ## How it works
 
@@ -61,14 +65,16 @@ RTKLIB's own C code, the code that PyRTKLIB was ported from, is compiled to WebA
 |---|---|
 | `src/` | The page (`index.html`, `style.css`, `app.js`, `logo.png`), the converter (`converter.js`, `worker.js`) and the Zip writer (`zip.js`) |
 | `engine/app.c` | The interface between JavaScript and RTKLIB |
+| `engine/detect.c` | Finds the format of a log from its contents, with RTKLIB's decoders |
 | `engine/rtklib/` | The RTKLIB 2.5.1 (rtklibexplorer) files that the converter needs |
 | `scripts/` | Build scripts |
 | `tests/` | Tests against files converted with PyRTKLIB |
 
-Three things in `engine/rtklib/` differ from RTKLIB 2.5.1:
+Four things in `engine/rtklib/` differ from RTKLIB 2.5.1:
 
 - `convrnx.c` keeps the GLONASS frequency numbers found in the first pass, as the PyRTKLIB window does. GLONASS carrier phase is then written before the first ephemeris arrives.
 - `rtklib.h` has longer header text fields. A long agency name overwrote the receiver number.
+- `rcv/nvs.c` reads the `-TADJ` option. A spelling mistake meant that it was ignored.
 - `rcv/septentrio.c` checks the satellite number of SBAS long term corrections before using it.
 
 The engine is built for 6 frequencies per satellite plus 3 extra signals, as RTKLIB's own RTKCONV and PyRTKLIB are. To change it, set `NFREQ` in `scripts/build-engine.sh`.
@@ -84,6 +90,10 @@ The workflow in `.github/workflows/build-and-deploy.yml` runs when you publish a
 5. publishes the page to GitHub Pages.
 
 When you publish a release, it also attaches the Zip file to it.
+
+The version in the App's footer comes from `version` in `package.json`. Change it before each release, and use the same number with a `v` in front as the release tag, such as `v1.1.0`. If they don't match, the build stops and nothing is published.
+
+To try a branch before a release, start `.github/workflows/non-release-build.yml` from the Actions tab and choose the branch. It builds and tests the App without publishing it. The App is a Zip file under **Artifacts** on the page of that run, for 7 days.
 
 To set it up, open the repository's **Settings > Pages** and set **Source** to **GitHub Actions**.
 Then open **Settings > Environments > github-pages** and, under **Deployment branches and tags**, add a tag rule with the name pattern `*`. Without that rule, GitHub refuses to publish the page from a release.

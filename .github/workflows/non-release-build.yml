@@ -1,0 +1,76 @@
+name: Non-Release Build
+
+# Builds and tests the App from any branch, to try it before a release. It doesn't publish anything:
+# the App is a Zip file under Artifacts, on the page of the workflow run.
+# Like build-and-deploy.yml, this only ever sees the source code, never user data.
+
+on:
+  workflow_dispatch: # choose the branch under "Run workflow"
+
+permissions:
+  contents: read
+
+env:
+  FILENAME_PREFIX: SparkFun_RTKCONV_App
+  EMSDK_VERSION: 7.0.5
+
+jobs:
+  build:
+    name: Build, Test and Zip
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Cache Emscripten
+        id: emsdk
+        uses: actions/cache@v5
+        with:
+          path: emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-${{ runner.os }}
+
+      - name: Install Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git emsdk
+          ./emsdk/emsdk install ${{ env.EMSDK_VERSION }}
+          ./emsdk/emsdk activate ${{ env.EMSDK_VERSION }}
+
+      - name: Compile RTKLIB to WebAssembly
+        run: |
+          source ./emsdk/emsdk_env.sh
+          bash scripts/build-engine.sh
+
+      - name: Compress the App
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      # main:           SparkFun_RTKCONV_App_v1.1.0
+      # other branches: SparkFun_RTKCONV_App_RC-Dec_30_2026
+      - name: Create Artifact Name
+        run: |
+          if [[ "$GITHUB_REF_NAME" == 'main' ]]; then
+              echo "ARTIFACT=${FILENAME_PREFIX}_v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+          else
+              echo "ARTIFACT=${FILENAME_PREFIX}_RC-$(date +'%b_%d_%Y')" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create Artifact Directory
+        run: |
+          mkdir "$ARTIFACT"
+          cp dist/site/index.html README.md LICENSE.md "$ARTIFACT"
+
+      - name: Upload Artifact Directory (GitHub zips it, which avoids a double Zip)
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ env.ARTIFACT }}
+          retention-days: 7

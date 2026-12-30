@@ -25,7 +25,7 @@ const FORMATS = [
     { id: 15, name: 'RINEX', ext: ['obs', 'rnx', 'nav'] },
 ];
 
-/* Format from a file name, as convbin does. Returns null if unknown */
+/* Format from a file name, as convbin does. Returns null if unknown (see detectContents) */
 function detectFormat(fileName) {
     const dot = fileName.lastIndexOf('.');
     if (dot < 0) return null;
@@ -35,6 +35,35 @@ function detectFormat(fileName) {
     if (/^\d\d[on]$/.test(ext)) return 15; // RINEX 2 names: .26o, .26n
     if (/^\d\d_$/.test(ext)) return 12; // Septentrio names: .26_
     return null;
+}
+
+const DETECT_BYTES = 2e6; // how much of a log detectContents() needs
+
+/*
+ * Formats of logs from their contents (engine/detect.c). Only reads the start of each log.
+ *   logs          array of Blob/File in the browser, or Uint8Array in Node.js
+ * Returns an array of format ids, null for a log that no decoder recognizes
+ */
+async function detectContents(createModule, wasmBinary, logs) {
+    const quiet = () => {}; // nothing about the data may reach the browser console
+    const formats = [];
+    let module = null;
+    for (const log of logs) {
+        const start = log.slice(0, DETECT_BYTES);
+        const data = start instanceof Uint8Array ? start : new Uint8Array(await start.arrayBuffer());
+        try {
+            module ??= await createModule({ wasmBinary, print: quiet, printErr: quiet });
+            const buffer = module._malloc(data.length || 1);
+            module.HEAPU8.set(data, buffer);
+            const format = module.ccall('app_detect', 'number', ['number', 'number'], [buffer, data.length]);
+            module._free(buffer);
+            formats.push(format < 0 ? null : format);
+        } catch {
+            module = null; // a decoder crashed on data that isn't in its format
+            formats.push(null);
+        }
+    }
+    return formats;
 }
 
 /* A name that is safe to use inside the virtual file system. RTKLIB replaces
@@ -66,11 +95,13 @@ function listFiles(FS, dir, prefix = '') {
  *   createModule  Emscripten factory (rtkconv.js)
  *   wasmBinary    contents of rtkconv.wasm
  *   job           { files: [{ name, data }], format, options: [[key, index, value]...],
- *                   outputs: [9 paths, '' for none] }
+ *                   outputs: [9 paths, '' for none],
+ *                   log: { name, level, header } or null }
  *                 data is a Blob/File in the browser and a Uint8Array in Node.js
  *   onProgress    called with { message, fraction }
- * Returns { status, start, end, message, files: [{ name, data }] }
+ * Returns { status, start, end, message, files: [{ name, data }], log: { name, data } or null }
  *   status        as convrnx(): 1 ok, 0 error
+ *   log           the header, the result and RTKLIB's trace messages, as text
  */
 async function convertLog(createModule, wasmBinary, job, onProgress = () => {}) {
     let message = '';
@@ -126,7 +157,17 @@ async function convertLog(createModule, wasmBinary, job, onProgress = () => {}) 
     });
 
     const input = inputs.length > 1 ? '*' : inputs[0].name;
-    const status = module.ccall('app_convert', 'number', ['number', 'string'], [job.format, input]);
+    let status = 0;
+    try {
+        status = module.ccall('app_convert', 'number', ['number', 'string', 'number'],
+            [job.format, input, job.log ? job.log.level : 0]);
+    } catch (error) {
+        if (!job.log) throw error;
+        // The converter crashed. Its output is incomplete, but the log can show why
+        message = errorText(error);
+        const log = makeLog(FS, job.log, [`Result:     the converter stopped: ${message}`]);
+        return { status: 0, start: '', end: '', message, files: [], log };
+    }
 
     const files = [];
     for (const f of listFiles(FS, '/out')) {
@@ -135,15 +176,40 @@ async function convertLog(createModule, wasmBinary, job, onProgress = () => {}) 
         FS.unlink(f.path);
         files.push({ name: f.name, data });
     }
-    return {
-        status,
-        start: module.ccall('app_time', 'string', ['number'], [0]),
-        end: module.ccall('app_time', 'string', ['number'], [1]),
-        message,
-        files,
-    };
+    const start = module.ccall('app_time', 'string', ['number'], [0]);
+    const end = module.ccall('app_time', 'string', ['number'], [1]);
+    message = module.ccall('app_lastmsg', 'string', [], []);
+    const log = job.log && makeLog(FS, job.log, [
+        `Result:     ${status === 1 && files.length ? 'converted' : 'no output'}`,
+        `Data:       ${start ? `${start} - ${end} GPST` : 'no observations'}`,
+        // RTKLIB's last status: O observation epochs, N navigation, S SBAS, E errors
+        `Status:     ${message.trim()}`,
+        ...files.map((f) => `Output:     ${f.name} (${f.data.length} bytes)`),
+    ]);
+    return { status, start, end, message, files, log };
+}
+
+function errorText(error) {
+    return error instanceof RangeError || /memory|allocat/i.test(String(error))
+        ? 'The browser ran out of memory. Convert a shorter time window.'
+        : String((error && error.message) || error);
+}
+
+/* The log file: what was converted, the result, and RTKLIB's trace messages */
+function makeLog(FS, { name, header }, result) {
+    const trace = FS.analyzePath('/trace').exists ? FS.readFile('/trace') : new Uint8Array(0);
+    const text = new TextEncoder().encode([
+        ...header, ...result, '',
+        'RTKLIB messages. The number at the start of a line is its level: 1 error, 2 warning, 3 information.',
+        'RTKLIB reads the log twice, first to find its signals and then to convert it, so most messages appear twice.', '',
+        trace.length ? '' : 'None.\n',
+    ].join('\n'));
+    const data = new Uint8Array(text.length + trace.length);
+    data.set(text);
+    data.set(trace, text.length);
+    return { name, data };
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { FORMATS, detectFormat, safeInputName, safeOutputPath, convertLog };
+    module.exports = { FORMATS, detectFormat, detectContents, safeInputName, safeOutputPath, convertLog };
 }

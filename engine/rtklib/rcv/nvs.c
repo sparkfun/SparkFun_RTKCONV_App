@@ -78,7 +78,7 @@ static int decode_xf5raw(raw_t *raw)
     trace(4,"decode_xf5raw: len=%d\n",raw->len);
     
     /* time tag adjustment option (-TADJ) */
-    if ((q=strstr(raw->opt,"-tadj"))) {
+    if ((q=strstr(raw->opt,"-TADJ="))) { /* SparkFun RTKCONV App: was "-tadj" */
         sscanf(q,"-TADJ=%lf",&tadj);
     }
     dTowUTC =R8(p);

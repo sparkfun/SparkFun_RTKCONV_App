@@ -39,16 +39,22 @@ const DEFAULT_OPTIONS = {
     comment0: '', comment1: '', rcvopt: '', navsys: 0x7f, obstype: 0x0f, freqtype: 0x3f, exsats: '', phshift: 0,
     halfcyc: 0, sortsats: 0, outiono: 0, outtime: 0, outleaps: 0, sepnav: 0, timetol: 0.005,
     codemask: SYSTEMS.map(() => '1'.repeat(MAXCODE)),
+    tadj: 0, tadjint: 1, loglevel: 2, // only in the App
 };
 const TEXT_OPTIONS = ['rnxcode', 'runby', 'marker', 'markerno', 'markertype', 'observer', 'agency', 'rec0', 'rec1',
     'rec2', 'ant0', 'ant1', 'ant2', 'comment0', 'comment1', 'rcvopt', 'exsats'];
-const FLAG_OPTIONS = ['autopos', 'phshift', 'halfcyc', 'sortsats', 'outiono', 'outtime', 'outleaps', 'sepnav'];
+const FLAG_OPTIONS = ['autopos', 'phshift', 'halfcyc', 'sortsats', 'outiono', 'outtime', 'outleaps', 'sepnav', 'tadj'];
+const LOG_LEVELS = [0, 2, 3];
+const DATELESS = [0, 1, 11]; // RTCM 2, RTCM 3 and RT17: these need Approx. log start
 const WINDOW_FLAGS = ['ts_ena', 'te_ena', 'tint_ena', 'tunit_ena', 'outdir_ena'];
 const WINDOW_TEXTS = ['ts', 'te', 'tint', 'tunit', 'outdir'];
 
 let options = structuredClone(DEFAULT_OPTIONS);
 let files = []; // references to the user's files on disk; the page never reads them into memory
 let worker = null;
+let logStartSet = false; // the user has set Approx. log start for these files
+const contents = new WeakMap(); // file -> format found from its contents, null if not recognized
+let checking = null; // promise, while the contents of files are checked
 let engine = null; // { script, wasm }, unpacked from the page on first use
 
 
@@ -145,6 +151,24 @@ function buildWindow() {
 const separateNav = () => Number(RNXVER[options.rnxver]) < 3 || Boolean(options.sepnav);
 const isSeparate = () => files.length > 1 && document.querySelector('input[name=multi]:checked').value === 'separate';
 
+/* Format of a file with Format on Auto: from its contents, or else its name. null if unknown */
+const autoFormat = (file) => contents.get(file) ?? detectFormat(file.name);
+const formatName = (id) => FORMATS.find((f) => f.id === id).name;
+const selectedFormat = (file) => ($('format').value === 'auto' ? autoFormat(file) : Number($('format').value));
+
+/* Logs that don't hold the full date need the log start: point it out until the user sets it */
+function updateLogStart() {
+    const format = $('format').value === 'auto'
+        ? (isSeparate() ? files : files.slice(0, 1)).map(autoFormat).find((f) => DATELESS.includes(f))
+        : [Number($('format').value)].find((f) => DATELESS.includes(f));
+    const needed = format !== undefined && !logStartSet;
+    $('trtcm-label').classList.toggle('attention', needed);
+    $('trtcm-hint').classList.toggle('attention', needed);
+    $('trtcm-hint').textContent = needed
+        ? `${formatName(format)} logs don't hold the full date. Set the log start to within a few days, or the RINEX files can have the wrong date.`
+        : "RTCM and RT17 logs don't hold the full date, so set the log start to within a few days for those. Other formats don't use it.";
+}
+
 function updateWidgets() {
     const busy = worker !== null;
     for (const id of ['ts', 'te', 'tint', 'outdir']) $(id).disabled = !$(`${id}_ena`).checked;
@@ -168,8 +192,9 @@ function updateWidgets() {
         : 'RINEX NAV holds all systems. The separate navigation files are for RINEX 2, or Separated Nav in Options.';
 
     const auto = $('format').options[0];
-    const detected = files.length ? detectFormat(files[0].name) : null;
-    auto.textContent = detected === null ? 'Auto' : `Auto (${FORMATS.find((f) => f.id === detected).name})`;
+    const detected = files.length ? autoFormat(files[0]) : null;
+    auto.textContent = detected === null ? 'Auto' : `Auto (${formatName(detected)})`;
+    updateLogStart();
 }
 
 /* File name without its extension. % would be read as a time keyword */
@@ -198,9 +223,43 @@ function setFiles(list) {
             element('span', { className: 'size', textContent: formatSize(file.size) }), remove);
     }));
     $('results').replaceChildren();
+    logStartSet = false;
     setOutputNames();
     updateWidgets();
     setStatus(files.length ? 'Press Convert.' : 'Choose a file and press Convert.');
+    checkContents();
+}
+
+/* Recognize the formats of the files. Contents come before the name: .bin, for example, can be any receiver */
+function checkContents() {
+    const current = files;
+    const unknown = files.filter((file) => !contents.has(file));
+    if (!unknown.length) return;
+    setStatus('Checking the format');
+    const check = detectInWorker(unknown).then((formats) => {
+        unknown.forEach((file, i) => contents.set(file, formats[i]));
+        if (files !== current || worker) return;
+        updateWidgets();
+        const auto = $('format').value === 'auto';
+        const failed = unknown.find((file) => autoFormat(file) === null);
+        const renamed = unknown.find((file) => ![null, autoFormat(file)].includes(detectFormat(file.name)));
+        if (auto && failed) setStatus(formatError(failed), 'bad');
+        else if (auto && renamed) setStatus(`${renamed.name} holds ${formatName(autoFormat(renamed))} data, not ${formatName(detectFormat(renamed.name))} as its name suggests. Press Convert.`);
+        else setStatus('Press Convert.');
+    }).finally(() => { if (checking === check) checking = null; });
+    checking = check;
+}
+
+const formatError = (file) => `The format of ${file.name} can't be recognized from its contents or its name. Select it under Format.`;
+
+async function detectInWorker(list) {
+    const { current, wasm } = await startWorker();
+    return new Promise((resolve) => {
+        const done = (formats) => { current.terminate(); resolve(formats); };
+        current.onmessage = ({ data }) => done(data.type === 'detected' ? data.formats : list.map(() => null));
+        current.onerror = (event) => { event.preventDefault(); done(list.map(() => null)); };
+        current.postMessage({ wasmBinary: wasm, detect: list });
+    });
 }
 
 
@@ -232,9 +291,11 @@ function buildOptions() {
 
     list.push(['rnxver', 0, Math.round(Number(RNXVER[o.rnxver]) * 100)], ['ttol', 0, o.timetol]);
     list.push(['staid', 0, o.rnxcode], ['name', 0, o.observer], ['name', 1, o.agency]);
-    for (const key of ['runby', 'marker', 'markerno', 'markertype', 'rcvopt', 'exsats']) list.push([key, 0, o[key]]);
+    for (const key of ['runby', 'marker', 'markerno', 'markertype', 'exsats']) list.push([key, 0, o[key]]);
     for (const key of ['navsys', 'obstype', 'freqtype', 'autopos', 'phshift', 'halfcyc', 'sortsats', 'outiono',
         'outtime', 'outleaps']) list.push([key, 0, Number(o[key])]);
+    // Time Adjust replaces any -TADJ typed in Receiver Options
+    list.push(['rcvopt', 0, o.tadj ? `-TADJ=${o.tadjint} ${o.rcvopt.replace(/-TADJ=\S*\s*/g, '')}`.trim() : o.rcvopt]);
     list.push(['sep_nav', 0, Number(o.sepnav)]);
     for (let i = 0; i < 3; i++) {
         list.push(['rec', i, o[`rec${i}`]], ['ant', i, o[`ant${i}`]], ['antdel', i, o.antdel[i]]);
@@ -252,19 +313,25 @@ function buildJobs() {
     if (!selected.some(Boolean)) throw new InputError('No output file selected.', outEnable[0]);
 
     const formatOf = (file) => {
-        const format = $('format').value === 'auto' ? detectFormat(file.name) : Number($('format').value);
-        if (format === null) throw new InputError(`The format of ${file.name} can't be recognized from its name. Select it under Format.`, $('format'));
+        const format = selectedFormat(file);
+        if (format === null) throw new InputError(formatError(file), $('format'));
         return format;
     };
     const folder = $('outdir_ena').checked && $('outdir').value.trim() ? `${$('outdir').value.trim()}/` : '';
     const input = (file) => ({ name: file.name, data: file });
+    const log = (list, format, base) => (options.loglevel ? {
+        name: `${base}.log`, level: options.loglevel, header: logHeader(list, format, opts),
+    } : null);
 
     if (!isSeparate()) {
         const outputs = outName.map((text, i) => (selected[i] && text.value.trim() ? folder + text.value.trim() : ''));
         if (!outputs.some(Boolean)) throw new InputError('Enter an output file name.', outName[0]);
         const paths = outputs.filter(Boolean).map((p) => safeOutputPath(p).toLowerCase());
         if (new Set(paths).size !== paths.length) throw new InputError('Two output files have the same name.', outName[0]);
-        return [{ files: files.map(input), format: formatOf(files[0]), options: opts, outputs }];
+        const format = formatOf(files[0]);
+        let base = stem(files[0].name);
+        while (paths.includes(`${base}.log`.toLowerCase())) base += '_log';
+        return [{ files: files.map(input), format, options: opts, outputs, log: log(files, format, base) }];
     }
     const used = new Set();
     return files.map((file) => {
@@ -272,11 +339,33 @@ function buildJobs() {
         if (used.has(base.toLowerCase())) base = file.name.replace(/%/g, '_');
         for (let i = 2; used.has(base.toLowerCase()); i++) base = `${stem(file.name)}_${i}`;
         used.add(base.toLowerCase());
+        const format = formatOf(file);
         return {
-            files: [input(file)], format: formatOf(file), options: opts,
+            files: [input(file)], format, options: opts, log: log([file], format, base),
             outputs: OUTPUTS.map(([, ext], i) => (selected[i] ? folder + base + ext : '')),
         };
     });
+}
+
+/* First lines of the log file: what is converted, and the options that differ from the defaults */
+function logHeader(list, format, opts) {
+    const how = $('format').value !== 'auto' ? 'selected' : (contents.get(list[0]) ?? null) !== null ? 'from the contents' : 'from the file name';
+    const changed = Object.keys(DEFAULT_OPTIONS)
+        .filter((key) => JSON.stringify(options[key]) !== JSON.stringify(DEFAULT_OPTIONS[key]))
+        .map((key) => `  ${key} = ${JSON.stringify(options[key])}`);
+    const used = opts.filter(([key]) => ['ts', 'te', 'tint', 'tunit', 'trtcm'].includes(key)
+        && (key !== 'trtcm' || DATELESS.includes(format)));
+    const names = { ts: 'Start', te: 'End', tint: 'Interval (s)', tunit: 'Unit (s)', trtcm: 'Approx. log start' };
+    return [
+        `SparkFun RTKCONV App ${$('version').textContent}, RTKLIB 2.5.1`,
+        `Browser:    ${navigator.userAgent}`,
+        `Run at:     ${gpstText(Date.now())} GPST`,
+        ...list.map((file) => `Input:      ${file.name} (${file.size} bytes)`),
+        `Format:     ${formatName(format)} (${how})`,
+        ...used.map(([key, , value]) => `${names[key]}: ${value}`),
+        changed.length ? 'Options that are not at their defaults:' : 'Options:    defaults',
+        ...changed, '',
+    ];
 }
 
 /* The engine is stored in the page as gzip (see scripts/build.mjs) */
@@ -292,6 +381,14 @@ async function loadEngine() {
         wasm: await (await unpack('engine-wasm')).arrayBuffer(),
     };
     return engine;
+}
+
+async function startWorker() {
+    const { script, wasm } = await loadEngine();
+    const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+    const current = new Worker(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // the worker has loaded by then
+    return { current, wasm };
 }
 
 function download(blob, name) {
@@ -319,11 +416,14 @@ function showResults(results, zip) {
         const failed = results.filter((r) => !r.files.length).length;
         setStatus(`Done. ${dates}${name} (${formatSize(zip.size)}) is in your downloads.` +
             (failed ? ` ${failed} of ${results.length} files gave no output.` : ''), failed ? 'bad' : 'good');
-    } else {
-        const reason = results.find((r) => r.status === 0 && r.message)?.message;
-        setStatus(reason ? `Conversion failed: ${reason}`
-            : 'No observations or navigation data were found. Check the format and the time window.', 'bad');
     }
+    if (!made.length) {
+        const reason = results.find((r) => r.status === 0 && r.message)?.message;
+        setStatus((reason ? `Conversion failed: ${reason}`
+            : 'No observations or navigation data were found. Check the format and the time window.') +
+            (zip ? ' The Zip file in your downloads only holds the log file, which can help to find the cause.' : ''), 'bad');
+    }
+    made.push(...results.map((r) => r.log).filter(Boolean));
     const items = made.map((f) => `${f.name} (${formatSize(f.size)})`);
     if (results.length > 1) items.push(...results.filter((r) => !r.files.length).map((r) => `${r.input}: no output`));
     $('results').replaceChildren(...items.map((text) => element('li', { textContent: text })));
@@ -333,6 +433,8 @@ async function convert() {
     if (worker) return;
     $('results').replaceChildren();
     document.querySelectorAll('.invalid').forEach((el) => el.classList.remove('invalid'));
+    while (checking) await checking;
+    if (worker) return;
     let jobs;
     try {
         jobs = buildJobs();
@@ -342,10 +444,11 @@ async function convert() {
         showInputError(error);
         return;
     }
-    const { script, wasm } = await loadEngine();
-    if (worker) return;
-    const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-    const current = new Worker(url);
+    const { current, wasm } = await startWorker();
+    if (worker) {
+        current.terminate();
+        return;
+    }
     worker = current;
     setStatus('Starting');
     $('progress').value = 0;
@@ -353,7 +456,6 @@ async function convert() {
     updateWidgets();
 
     current.onmessage = ({ data }) => {
-        URL.revokeObjectURL(url);
         if (worker !== current) return; // aborted
         if (data.type === 'progress') {
             $('progress').value = data.fraction;
@@ -430,12 +532,15 @@ function showOptions(o) {
         for (const { input, index } of boxes) input.checked = o.codemask[i][index] === '1';
         update();
     });
+    document.querySelector(`input[name=tadjint][value="${o.tadjint}"]`).checked = true;
+    $('o_loglevel').value = o.loglevel;
     $('opterror').textContent = '';
-    updatePosition();
+    updateOptionInputs();
 }
 
-function updatePosition() {
+function updateOptionInputs() {
     for (let i = 0; i < 3; i++) $(`o_apppos${i}`).disabled = !$('o_autopos').checked;
+    for (const radio of document.querySelectorAll('input[name=tadjint]')) radio.disabled = !$('o_tadj').checked;
 }
 
 function readOptions() {
@@ -449,6 +554,8 @@ function readOptions() {
     o.timetol = number('o_timetol', 'Time Tol');
     for (const key of TEXT_OPTIONS) o[key] = $(`o_${key}`).value.trim();
     for (const key of FLAG_OPTIONS) o[key] = Number($(`o_${key}`).checked);
+    o.tadjint = Number(document.querySelector('input[name=tadjint]:checked').value);
+    o.loglevel = Number($('o_loglevel').value);
     o.apppos = [0, 1, 2].map((i) => number(`o_apppos${i}`, 'Approx Pos XYZ'));
     o.antdel = [0, 1, 2].map((i) => number(`o_antdel${i}`, 'Ant Delta'));
     for (const key in bitBoxes) o[key] = bitBoxes[key].reduce((sum, { input, bit }) => sum + (input.checked ? bit : 0), 0);
@@ -468,6 +575,8 @@ function cleanOptions(saved) {
     for (const key of FLAG_OPTIONS) if (key in saved) o[key] = Number(Boolean(Number(saved[key])));
     for (const key of ['navsys', 'obstype', 'freqtype']) if (Number.isInteger(saved[key])) o[key] = saved[key] & DEFAULT_OPTIONS[key];
     if (saved.rnxver in RNXVER) o.rnxver = Number(saved.rnxver);
+    if ([1, 0.1].includes(saved.tadjint)) o.tadjint = saved.tadjint;
+    if (LOG_LEVELS.includes(saved.loglevel)) o.loglevel = saved.loglevel;
     if (parseNumber(saved.timetol) !== null) o.timetol = Number(saved.timetol);
     for (const key of ['apppos', 'antdel']) {
         if (Array.isArray(saved[key]) && saved[key].length === 3 && saved[key].every((v) => parseNumber(v) !== null)) o[key] = saved[key].map(Number);
@@ -536,11 +645,18 @@ if (typeof WebAssembly === 'undefined' || typeof DecompressionStream === 'undefi
 $('form').addEventListener('submit', (event) => { event.preventDefault(); convert(); });
 $('form').addEventListener('change', (event) => {
     if (event.target.name === 'multi') setOutputNames();
+    if (event.target.id === 'format' && files.length && !worker && !checking) setStatus('Press Convert.');
     updateWidgets();
 });
 $('abort').addEventListener('click', abort);
-$('now').addEventListener('click', () => { $('trtcm').value = gpstText(Date.now()); });
-$('filedate').addEventListener('click', () => { $('trtcm').value = gpstText(files[0].lastModified); });
+const setLogStart = (ms) => {
+    $('trtcm').value = gpstText(ms);
+    logStartSet = true;
+    updateLogStart();
+};
+$('now').addEventListener('click', () => setLogStart(Date.now()));
+$('filedate').addEventListener('click', () => setLogStart(files[0].lastModified));
+$('trtcm').addEventListener('input', () => { logStartSet = true; updateLogStart(); });
 $('files').addEventListener('change', (event) => {
     if (event.target.files.length) setFiles(event.target.files);
     event.target.value = '';
@@ -578,7 +694,8 @@ $('optform').addEventListener('submit', (event) => {
     updateWidgets();
     setStatus('Options updated.', 'good');
 });
-$('o_autopos').addEventListener('change', updatePosition);
+$('o_autopos').addEventListener('change', updateOptionInputs);
+$('o_tadj').addEventListener('change', updateOptionInputs);
 $('defaults').addEventListener('click', () => showOptions(DEFAULT_OPTIONS));
 $('save').addEventListener('click', saveSettings);
 $('load').addEventListener('click', () => $('settingsfile').click());
