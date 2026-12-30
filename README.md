@@ -66,7 +66,7 @@ RTKLIB's own C code, the code that PyRTKLIB was ported from, is compiled to WebA
 | `src/` | The page (`index.html`, `style.css`, `app.js`, `logo.png`), the converter (`converter.js`, `worker.js`) and the Zip writer (`zip.js`) |
 | `engine/app.c` | The interface between JavaScript and RTKLIB |
 | `engine/detect.c` | Finds the format of a log from its contents, with RTKLIB's decoders |
-| `engine/rtklib/` | The RTKLIB 2.5.1 (rtklibexplorer) files that the converter needs |
+| `engine/rtklib/` | The RTKLIB 2.5.1 (rtklibexplorer) files that the converter needs, with later fixes |
 | `scripts/` | Build scripts |
 | `tests/` | Tests against files converted with PyRTKLIB |
 
@@ -77,8 +77,10 @@ Seven things in `engine/rtklib/` differ from RTKLIB 2.5.1:
 - `rcv/nvs.c` reads the `-TADJ` option. A spelling mistake meant that it was ignored.
 - `rcv/binex.c` has `-GALINAV` and `-GALFNAV` the right way round. Each one selected the other type of Galileo ephemeris.
 - `rcv/novatel.c` keeps the right signals for the `-GL2S`, `-CL7D` and `-CL6I` options. `-GL2S` removed all GPS L2 signals, `-CL7D` removed BeiDou B1I and `-CL6I` removed BeiDou B2.
-- `rcv/unicore.c` keeps the right signals for the `-GL2S`, `-GL2P` and `-CL7D` options. `-GL2S` and `-GL2P` removed all GPS L2 signals and `-CL7D` removed BeiDou B1I. The decoder labels L2P(Y) as 2W and B2b as 7P, so those are the signals that `-GL2P` and `-CL7D` keep.
+- `rcv/unicore.c` keeps the right signals for the `-GL2S`, `-GL2P` and `-CL7D` options. `-GL2S` and `-GL2P` removed all GPS L2 signals and `-CL7D` removed BeiDou B1I. The decoder labels L2P(Y) as 2W and B2b as 7P, so those are the signals that `-GL2P` and `-CL7D` keep. RTKLIB has since corrected `-GL2S` and `-GL2P` in the same way.
 - `rcv/septentrio.c` checks the satellite number of SBAS long term corrections before using it.
+
+It also includes fixes made in rtklibexplorer's RTKLIB after version 2.5.1 or proposed there in pull requests.
 
 The engine is built for 6 frequencies per satellite plus 3 extra signals, as RTKLIB's own RTKCONV and PyRTKLIB are. To change it, set `NFREQ` in `scripts/build-engine.sh`.
 
@@ -124,7 +126,7 @@ The App is then published at `https://<owner>.github.io/<repository>/`. The link
 ### Making a release
 
 1. Set `version` in `package.json`. The App shows it in the footer.
-2. Publish a release with the same number as its tag, with a `v` in front. For version `1.1.0`, the tag is `v1.1.0`.
+2. Publish a release with the same number as its tag, with a `v` in front. For version `1.2.0`, the tag is `v1.2.0`.
 
 If the tag and the version don't match, the build stops and nothing is published.
 

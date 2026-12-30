@@ -59,6 +59,41 @@ test('Time Adjust moves u-blox epochs to whole seconds', async () => {
     assert.ok(adjusted.every((t) => t % 1 === 0));
 });
 
+// A navigation file: header lines, then records with numbers in RINEX format
+const field = (x) => x.toExponential(12).padStart(19);
+const header = (version, type) => version.padStart(9).padEnd(20) + type.padEnd(40) + 'RINEX VERSION / TYPE\n' + ' '.repeat(60) + 'END OF HEADER\n';
+const record = (start, indent, values) => {
+    let text = start + values.slice(0, 3).map(field).join('');
+    for (let i = 3; i < values.length; i += 4) text += '\n' + ' '.repeat(indent) + values.slice(i, i + 4).map(field).join('');
+    return text + '\n';
+};
+const ephemeris = [1e-4, 1e-12, 0, 45, 10.5, 4.5e-9, 1, 1e-6, 1e-2, 5e-6, 5153.7, 432000, 1e-8, 2, -1e-8, 0.96, 250, 0.5, -8e-9,
+    1e-10, 1, 2411, 0, 2, 0, -1e-8, 45, 432000, 4, 0, 0];
+
+async function convertNav(name, text) {
+    const job = { files: [{ name, data: Buffer.from(text) }], format: detectFormat(name), options: [['outiono', 0, 1]], outputs: ['', 'a.nav', '', '', '', '', '', '', ''] };
+    const { files } = await convertLog(createRtkconv, wasm, job);
+    const output = files.length ? Buffer.from(files[0].data).toString() : '';
+    return { output, satellites: output.split('\n').filter((l) => /^[A-Z]\d\d /.test(l)).map((l) => l.slice(0, 3)) };
+}
+
+test('a RINEX 2 GPS navigation file converts', async () => {
+    const text = header('2.11', 'N: GPS NAV DATA') + record(' 5 26  3 27  0  0  0.0', 3, ephemeris);
+    assert.deepEqual((await convertNav('a.26n', text)).satellites, ['G05']);
+});
+
+test('RINEX 4 navigation: ionosphere records are read, unsupported records are skipped', async () => {
+    const epoch = '2026 03 27 00 00 00';
+    const text = header('4.00', 'NAVIGATION DATA     M: MIXED') +
+        '> ION G05 LNAV\n' + record(`    ${epoch}`, 4, [1e-8, 2e-8, -3e-8, -4e-8, 5e4, 6e4, -7e4, -8e4]) +
+        '> EPH G05 LNAV\n' + record(`G05 ${epoch}`, 4, ephemeris) +
+        '> EPH G05 CNAV\n' + record(`G05 ${epoch}`, 4, [...ephemeris, 0, 0, 0, 0]) +
+        '> EPH G07 LNAV\n' + record(`G07 ${epoch}`, 4, ephemeris);
+    const { output, satellites } = await convertNav('a.rnx', text);
+    assert.deepEqual(satellites, ['G05', 'G07']);
+    assert.match(output, /^GPSA {4}\.1000D-07 {3}\.2000D-07 /m);
+});
+
 test('the log file holds the messages, and the output stays the same', async () => {
     const data = Buffer.from(sample('ublox.ubx'));
     data[data.indexOf(Buffer.from([0xb5, 0x62, 0x02, 0x10])) + 20] ^= 0xff; // damage one message
