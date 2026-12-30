@@ -59,12 +59,12 @@
   <div class="row">
     <div class="field"><label for="format">Format</label>
       <select id="format"></select></div>
-    <div class="field"><label for="trtcm">Approx. log start (GPST)</label>
+    <div class="field"><label for="trtcm" id="trtcm-label">Approx. log start (GPST)</label>
       <input type="text" id="trtcm" class="time" spellcheck="false">
       <button type="button" id="now" class="small">Now</button>
       <button type="button" id="filedate" class="small" disabled title="Use the date on the file">File date</button></div>
   </div>
-  <p class="hint">RTCM and RT17 logs don't hold the full date, so set the log start to within a few days for those. Other formats don't use it.</p>
+  <p class="hint" id="trtcm-hint">RTCM and RT17 logs don't hold the full date, so set the log start to within a few days for those. Other formats don't use it.</p>
 </fieldset>
 
 <fieldset>
@@ -142,6 +142,24 @@
     <label class="wide">Receiver Options <input type="text" id="o_rcvopt" maxlength="255" placeholder="for example -EPHALL" spellcheck="false"></label>
   </fieldset>
   <fieldset>
+    <legend>Time Adjust</legend>
+    <div class="row checks">
+      <label class="check"><input type="checkbox" id="o_tadj"> Time Adjust</label>
+      <label class="check"><input type="radio" name="tadjint" value="1"> 1.0s</label>
+      <label class="check"><input type="radio" name="tadjint" value="0.1"> 0.1s</label>
+    </div>
+    <p class="hint">Moves each epoch to the nearest multiple of 1.0s or 0.1s and corrects the observations to match (RTKLIB's <code>-TADJ</code> option). For u-blox and NVS logs only. Use 0.1s for logs faster than 1 Hz.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Diagnostics</legend>
+    <label>Log file in the Zip <select id="o_loglevel">
+      <option value="0">None</option>
+      <option value="2">Errors and warnings</option>
+      <option value="3">All messages</option>
+    </select></label>
+    <p class="hint">The log file can include file names, station details and the receiver's position. Check it before you share it.</p>
+  </fieldset>
+  <fieldset>
     <legend>Satellite Systems / Observation Types / Frequencies</legend>
     <div class="row checks" id="systems"></div>
     <div class="row checks" id="obstypes"></div>
@@ -165,7 +183,7 @@
 
 <footer>
   <p>Conversion by <a href="https://github.com/rtklibexplorer/RTKLIB" target="_blank" rel="noopener noreferrer">RTKLIB</a> 2.5.1 (rtklibexplorer), with minor changes by SparkFun. Copyright © 2007-2020 T. Takasu and contributors, BSD 2-Clause.
-  <a href="https://github.com/sparkfun/SparkFun_RTKCONV_App" target="_blank" rel="noopener noreferrer">Source code</a> · Version <!--VERSION--></p>
+  <a href="https://github.com/sparkfun/SparkFun_RTKCONV_App" target="_blank" rel="noopener noreferrer">Source code</a> · Version <span id="version"><!--VERSION--></span></p>
   <details><summary>License</summary><pre tabindex="0"><!--LICENSE--></pre></details>
 </footer>
 <!--SCRIPT-->

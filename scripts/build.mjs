@@ -19,6 +19,12 @@ const read = (path) => readFileSync(root + path, 'utf8').replace(/\r\n/g, '\n');
 const { makeZip } = createRequire(import.meta.url)('../src/zip.js');
 const { version } = JSON.parse(read('package.json'));
 
+// GitHub Actions sets these. A release is built from its tag, which must match the version the App shows
+const { GITHUB_REF_TYPE, GITHUB_REF_NAME } = process.env;
+if (GITHUB_REF_TYPE === 'tag' && GITHUB_REF_NAME !== `v${version}`) {
+    throw new Error(`The release tag is ${GITHUB_REF_NAME}, but the version in package.json is ${version}. The tag must be v${version}.`);
+}
+
 const pack = (data) => gzipSync(data, { level: 9 }).toString('base64');
 const hash = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
 

@@ -7,13 +7,17 @@
 * Copyright (c) 2026 SparkFun Electronics. BSD 2-Clause, see LICENSE.md.
 *-----------------------------------------------------------------------------*/
 #include <emscripten.h>
+#include <sys/stat.h>
 #include "rtklib.h"
 
 #define NOUTFILE 9
 #define IOBUFF   (1<<20)        /* stdio buffer size (bytes) */
+#define TRACEFILE "/trace"      /* RTKLIB trace, for the log file in the Zip */
+#define MAXTRACE (20<<20)       /* trace stops at this size (bytes) */
 
 static rnxopt_t opt;
 static char ofile[NOUTFILE][1024];
+static char lastmsg[1024];      /* last status message */
 
 /* pass a progress message to JavaScript. Messages hold times and counts only */
 EM_JS(void, js_showmsg, (const char *msg), {
@@ -25,6 +29,7 @@ EM_JS(void, js_showmsg, (const char *msg), {
 extern int showmsg(const char *format, ...)
 {
     static double tlast=0.0;
+    struct stat st;
     char buff[1024];
     va_list arg;
     double t;
@@ -33,12 +38,17 @@ extern int showmsg(const char *format, ...)
     vsnprintf(buff,sizeof(buff),format,arg);
     va_end(arg);
     if (!*buff) return 0;
+    strcpy(lastmsg,buff);
 
     /* "scanning: ..." and "2026/..: O=..." arrive thousands of times */
     t=emscripten_get_now();
     if ((strstr(buff,"scanning")||strstr(buff,": "))&&!strstr(buff,"file")&&
         !strstr(buff,"error")&&t-tlast<100.0) return 0;
     tlast=t;
+    if (gettracelevel()>0&&!stat(TRACEFILE,&st)&&st.st_size>MAXTRACE) {
+        trace(1,"the log is too long, so it stops here\n");
+        tracelevel(0);
+    }
     js_showmsg(buff);
     return 0;
 }
@@ -54,7 +64,8 @@ extern int   __real_fclose(FILE *fp);
 
 extern FILE *__wrap_fopen(const char *path, const char *mode)
 {
-    FILE *fp=__real_fopen(path,mode);
+    /* RTKLIB opens its trace file again at midnight, which must not clear it */
+    FILE *fp=__real_fopen(path,strcmp(path,TRACEFILE)?mode:"a");
     int i;
 
     for (i=0;fp&&i<64;i++) {
@@ -156,14 +167,23 @@ EMSCRIPTEN_KEEPALIVE int app_set(const char *key, int idx, const char *val)
     }
     return 0;
 }
-/* convert -------------------------------------------------------------------*/
-EMSCRIPTEN_KEEPALIVE int app_convert(int format, const char *infile)
+/* convert ---------------------------------------------------------------------
+* args   : int   level  I   RTKLIB trace level (0:none,2:errors and warnings,3:all messages)
+*-----------------------------------------------------------------------------*/
+EMSCRIPTEN_KEEPALIVE int app_convert(int format, const char *infile, int level)
 {
     char *files[NOUTFILE];
-    int i;
+    int i,stat;
 
     for (i=0;i<NOUTFILE;i++) files[i]=ofile[i];
-    return convrnx(format,&opt,infile,files);
+    if (level>0) {
+        traceopen(TRACEFILE);
+        tracelevel(level);
+    }
+    stat=convrnx(format,&opt,infile,files);
+    tracelevel(0);
+    traceclose();
+    return stat;
 }
 /* first (0) and last (1) observation time -----------------------------------*/
 EMSCRIPTEN_KEEPALIVE const char *app_time(int last)
@@ -175,6 +195,9 @@ EMSCRIPTEN_KEEPALIVE const char *app_time(int last)
     if (t.time) time2str(t,s,0);
     return s;
 }
+/* last status message: the time and the message counts, or what went wrong --*/
+EMSCRIPTEN_KEEPALIVE const char *app_lastmsg(void) {return lastmsg;}
+
 /* RINEX obs code of a signal mask column ("" if none) -----------------------*/
 EMSCRIPTEN_KEEPALIVE const char *app_code(int i)
 {
