@@ -70,11 +70,14 @@ RTKLIB's own C code, the code that PyRTKLIB was ported from, is compiled to WebA
 | `scripts/` | Build scripts |
 | `tests/` | Tests against files converted with PyRTKLIB |
 
-Four things in `engine/rtklib/` differ from RTKLIB 2.5.1:
+Seven things in `engine/rtklib/` differ from RTKLIB 2.5.1:
 
 - `convrnx.c` keeps the GLONASS frequency numbers found in the first pass, as the PyRTKLIB window does. GLONASS carrier phase is then written before the first ephemeris arrives.
 - `rtklib.h` has longer header text fields. A long agency name overwrote the receiver number.
 - `rcv/nvs.c` reads the `-TADJ` option. A spelling mistake meant that it was ignored.
+- `rcv/binex.c` has `-GALINAV` and `-GALFNAV` the right way round. Each one selected the other type of Galileo ephemeris.
+- `rcv/novatel.c` keeps the right signals for the `-GL2S`, `-CL7D` and `-CL6I` options. `-GL2S` removed all GPS L2 signals, `-CL7D` removed BeiDou B1I and `-CL6I` removed BeiDou B2.
+- `rcv/unicore.c` keeps the right signals for the `-GL2S`, `-GL2P` and `-CL7D` options. `-GL2S` and `-GL2P` removed all GPS L2 signals and `-CL7D` removed BeiDou B1I. The decoder labels L2P(Y) as 2W and B2b as 7P, so those are the signals that `-GL2P` and `-CL7D` keep.
 - `rcv/septentrio.c` checks the satellite number of SBAS long term corrections before using it.
 
 The engine is built for 6 frequencies per satellite plus 3 extra signals, as RTKLIB's own RTKCONV and PyRTKLIB are. To change it, set `NFREQ` in `scripts/build-engine.sh`.

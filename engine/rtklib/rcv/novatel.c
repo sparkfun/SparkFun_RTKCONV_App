@@ -332,7 +332,7 @@ static int checkpri(const char *opt, int sys, int code, int idx)
     
     if (sys==SYS_GPS) {
         if (strstr(opt,"-GL1L")&&idx==0) return (code==CODE_L1L)?0:-1;
-        if (strstr(opt,"-GL2S")&&idx==1) return (code==CODE_L2X)?1:-1;
+        if (strstr(opt,"-GL2S")&&idx==1) return (code==CODE_L2S)?1:-1; /* SparkFun RTKCONV App: was CODE_L2X */
         if (strstr(opt,"-GL2P")&&idx==1) return (code==CODE_L2P)?1:-1;
         if (code==CODE_L1L) return (nex<1)?-1:NFREQ;
         if (code==CODE_L2S) return (nex<2)?-1:NFREQ+1;
@@ -354,8 +354,8 @@ static int checkpri(const char *opt, int sys, int code, int idx)
     }
     else if (sys==SYS_CMP) {
         if (strstr(opt,"-CL1P")&&idx==0) return (code==CODE_L1P)?0:-1;
-        if (strstr(opt,"-CL7D")&&idx==0) return (code==CODE_L7D)?0:-1;
-        if (strstr(opt,"-CL6I")&&idx==1) return (code==CODE_L6I)?1:-1;
+        if (strstr(opt,"-CL7D")&&idx==1) return (code==CODE_L7D)?1:-1; /* SparkFun RTKCONV App: was freq-index 0 */
+        if (strstr(opt,"-CL6I")&&idx==3) return (code==CODE_L6I)?3:-1; /* SparkFun RTKCONV App: was freq-index 1 */
         if (code==CODE_L1P) return (nex<1)?-1:NFREQ;
         if (code==CODE_L7D) return (nex<2)?-1:NFREQ+1;
         if (code==CODE_L6I) return (nex<3)?-1:NFREQ+2;

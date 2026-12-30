@@ -417,8 +417,8 @@ static int decode_bnx_01_04(raw_t *raw, uint8_t *buff, int len)
     
     trace(4,"BINEX 0x01-04: len=%d\n",len);
     
-    if (strstr(raw->opt,"-GALFNAV")) eph_sel=1;
-    if (strstr(raw->opt,"-GALINAV")) eph_sel=2;
+    if (strstr(raw->opt,"-GALFNAV")) eph_sel=2; /* SparkFun RTKCONV App: was 1 */
+    if (strstr(raw->opt,"-GALINAV")) eph_sel=1; /* SparkFun RTKCONV App: was 2 */
     
     if (len>=127) {
         prn       =U1(p)+1;      p+=1;
@@ -696,8 +696,8 @@ static int decode_bnx_01_14(raw_t *raw, uint8_t *buff, int len)
     
     trace(4,"BINEX 0x01-14: len=%d\n",len);
     
-    if (strstr(raw->opt,"-GALFNAV")) eph_sel=1;
-    if (strstr(raw->opt,"-GALINAV")) eph_sel=2;
+    if (strstr(raw->opt,"-GALFNAV")) eph_sel=2; /* SparkFun RTKCONV App: was 1 */
+    if (strstr(raw->opt,"-GALINAV")) eph_sel=1; /* SparkFun RTKCONV App: was 2 */
     
     if (len>=135) {
         prn       =U1(p)+1;      p+=1;

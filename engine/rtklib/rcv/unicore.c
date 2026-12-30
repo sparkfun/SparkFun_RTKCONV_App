@@ -103,8 +103,8 @@ static int checkpri(const char* opt, int sys, int code, int idx)
 
     if (sys == SYS_GPS) {
         if (strstr(opt, "-GL1L") && idx == 0) return (code == CODE_L1L) ? 0 : -1;
-        if (strstr(opt, "-GL2S") && idx == 1) return (code == CODE_L2X) ? 1 : -1;
-        if (strstr(opt, "-GL2P") && idx == 1) return (code == CODE_L2P) ? 1 : -1;
+        if (strstr(opt, "-GL2S") && idx == 1) return (code == CODE_L2S) ? 1 : -1; /* SparkFun RTKCONV App: was CODE_L2X */
+        if (strstr(opt, "-GL2P") && idx == 1) return (code == CODE_L2W) ? 1 : -1; /* SparkFun RTKCONV App: was CODE_L2P */
         if (code == CODE_L1L) return (nex < 1) ? -1 : NFREQ;
         if (code == CODE_L2S) return (nex < 2) ? -1 : NFREQ + 1;
         if (code == CODE_L2P) return (nex < 3) ? -1 : NFREQ + 2;
@@ -125,7 +125,7 @@ static int checkpri(const char* opt, int sys, int code, int idx)
     }
     else if (sys == SYS_CMP) {
         if (strstr(opt, "-CL1P") && idx == 0) return (code == CODE_L1P) ? 0 : -1;
-        if (strstr(opt, "-CL7D") && idx == 0) return (code == CODE_L7D) ? 0 : -1;
+        if (strstr(opt, "-CL7D") && idx == 1) return (code == CODE_L7D || code == CODE_L7P) ? 1 : -1; /* SparkFun RTKCONV App: was freq-index 0, CODE_L7D only */
         if (code == CODE_L1P) return (nex < 1) ? -1 : NFREQ;
         if (code == CODE_L7D) return (nex < 2) ? -1 : NFREQ + 1;
     }
