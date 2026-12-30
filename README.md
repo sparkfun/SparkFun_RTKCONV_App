@@ -84,24 +84,11 @@ The engine is built for 6 frequencies per satellite plus 3 extra signals, as RTK
 
 ## Build
 
-The workflow in `.github/workflows/build-and-deploy.yml` runs when you publish a release, or when you start it by hand from the Actions tab. It:
+The App can be built on a computer, or by GitHub Actions in this repository or a fork of it. Both give one `index.html` that holds the whole App, and `SparkFun_RTKCONV_App.zip`, which holds that page with the README and license.
 
-1. compiles RTKLIB to WebAssembly,
-2. compresses the converter and packs it, with the HTML, CSS and JavaScript, into one `index.html`,
-3. puts that page in `SparkFun_RTKCONV_App.zip`,
-4. runs the tests,
-5. publishes the page to GitHub Pages.
+### On a computer
 
-When you publish a release, it also attaches the Zip file to it.
-
-The version in the App's footer comes from `version` in `package.json`. Change it before each release, and use the same number with a `v` in front as the release tag, such as `v1.1.0`. If they don't match, the build stops and nothing is published.
-
-To try a branch before a release, start `.github/workflows/non-release-build.yml` from the Actions tab and choose the branch. It builds and tests the App without publishing it. The App is a Zip file under **Artifacts** on the page of that run, for 7 days.
-
-To set it up, open the repository's **Settings > Pages** and set **Source** to **GitHub Actions**.
-Then open **Settings > Environments > github-pages** and, under **Deployment branches and tags**, add a tag rule with the name pattern `*`. Without that rule, GitHub refuses to publish the page from a release.
-
-To build on your own computer (Linux, macOS or WSL), install [Emscripten](https://emscripten.org) 7.0.5 and Node.js 22 or later, then:
+Building needs Linux, macOS or WSL, with [Emscripten](https://emscripten.org) 7.0.5 and [Node.js](https://nodejs.org) 22 or later. There are no npm packages to install.
 
 ```
 npm run build:engine
@@ -109,7 +96,44 @@ npm run build
 npm test
 ```
 
-Open `dist/site/index.html` in a browser.
+1. `build:engine` compiles RTKLIB to WebAssembly, in `build/`. It is only needed the first time, and after a change in `engine/`.
+2. `build` compresses the converter and packs it, with the HTML, CSS and JavaScript, into `dist/site/index.html`. It also makes `dist/SparkFun_RTKCONV_App.zip`.
+3. `test` runs the tests.
+
+To try the App, open `dist/site/index.html` in a browser.
+
+### With GitHub Actions
+
+| Workflow | Runs | Result |
+|---|---|---|
+| `build-and-deploy.yml` | When a release is published, or by hand | Builds and tests the App, then publishes it to GitHub Pages. A release also gets the Zip file attached to it. |
+| `non-release-build.yml` | By hand, on any branch | Builds and tests the App without publishing it. The App is under **Artifacts** on the page of the workflow run, for 7 days. |
+
+To run a workflow by hand, open the **Actions** tab, select the workflow, then select **Run workflow** and a branch. When `build-and-deploy.yml` is run by hand, it only publishes from the `main` branch.
+
+### Publishing from a fork
+
+A fork needs these settings once:
+
+1. In the **Actions** tab, enable workflows. GitHub turns them off in new forks.
+2. In **Settings > Pages**, set **Source** to **GitHub Actions**.
+3. In **Settings > Environments > github-pages**, under **Deployment branches and tags**, add a tag rule with the name pattern `*`. Without it, GitHub refuses to publish the page from a release.
+
+The App is then published at `https://<owner>.github.io/<repository>/`. The links to the App and to the Zip file in this README point to SparkFun's copy, so change them in a fork.
+
+### Making a release
+
+1. Set `version` in `package.json`. The App shows it in the footer.
+2. Publish a release with the same number as its tag, with a `v` in front. For version `1.1.0`, the tag is `v1.1.0`.
+
+If the tag and the version don't match, the build stops and nothing is published.
+
+## Thanks
+
+The C code that does the conversion is not ours. It comes from rtklibexplorer's fork of RTKLIB, which is built on the original RTKLIB by T. Takasu. This App would not exist without their work. Our sincere thanks go to:
+
+- **rtklibexplorer and contributors**, for [RTKLIB 2.5.1](https://github.com/rtklibexplorer/RTKLIB), the source of the C code in `engine/rtklib/`
+- **T. Takasu**, for the original [RTKLIB](https://github.com/tomojitakasu/RTKLIB)
 
 ## License
 
